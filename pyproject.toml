@@ -1,0 +1,16 @@
+[project]
+name = "agent-roundtable"
+version = "1.0.0"
+description = "Local-first native desktop multi-agent roundtable discussion room for 12+ local AI CLIs."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "pywebview>=6.0",
+    "pypdf>=5.0",
+    "alipay-sdk-python>=3.7.0",
+    "pycryptodome>=3.20.0",
+]
+
+[project.scripts]
+agent-roundtable = "roundtable.server:main"

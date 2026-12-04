@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Agent 群聊室</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("agent-group-chat:theme");
+        var pref = (saved === "light" || saved === "dark" || saved === "system") ? saved : "system";
+        var dark = pref === "system"
+          ? window.matchMedia("(prefers-color-scheme: dark)").matches
+          : pref === "dark";
+        var theme = dark ? "dark" : "light";
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        if (window.location.search.indexOf("desktop=1") !== -1 || window.pywebview) {
+          document.documentElement.classList.add("is-desktop");
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#1c1c1e" : "#ffffff");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Dedicated Frameless Desktop Titlebar -->
+  <div class="desktop-titlebar" id="desktopTitlebar" role="banner">
+    <div class="desktop-titlebar-brand">
+      <span class="desktop-titlebar-logo" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+          <circle cx="6.2" cy="8" r="3.9" stroke="currentColor" stroke-width="1.5" />
+          <circle cx="9.8" cy="8" r="3.9" stroke="currentColor" stroke-width="1.5" opacity="0.6" />
+        </svg>
+      </span>
+      <span class="desktop-titlebar-name">Agent 群聊室</span>
+    </div>
+    <div class="desktop-titlebar-drag" aria-hidden="true"></div>
+    <div class="win-controls" id="winControls" role="group" aria-label="窗口控制">
+      <button type="button" class="win-btn" id="btnWinMin" tabindex="-1" title="最小化" aria-label="最小化">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2 6h8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button type="button" class="win-btn" id="btnWinMax" tabindex="-1" title="最大化" aria-label="最大化">
+        <svg class="icon-win-max" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1.2" stroke="currentColor" stroke-width="1.2" />
+        </svg>
+        <svg class="icon-win-restore" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <rect x="2" y="3.5" width="6.5" height="6.5" rx="1" stroke="currentColor" stroke-width="1.15" />
+          <path d="M4 3.5V2.7a.7.7 0 01.7-.7h4.6a.7.7 0 01.7.7v4.6a.7.7 0 01-.7.7H8.5" stroke="currentColor" stroke-width="1.15" />
+        </svg>
+      </button>
+      <button type="button" class="win-btn win-btn-close" id="btnWinClose" tabindex="-1" title="关闭" aria-label="关闭">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="app" id="app" tabindex="-1">
+    <div class="sidebar-scrim" id="sidebarScrim" aria-hidden="true"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="群聊与成员管理">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle cx="6.2" cy="8" r="3.9" stroke="currentColor" stroke-width="1.45" />
+              <circle cx="9.8" cy="8" r="3.9" stroke="currentColor" stroke-width="1.45" opacity="0.6" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">Agent 群聊室</div>
+          </div>
+        </div>
+
+        <button type="button" class="btn-new-chat" id="btnNewChat" aria-label="新建群聊">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3.25v9.5M3.25 8h9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <span>新建群聊</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-header">
+          <span class="sidebar-section-label">历史群聊</span>
+          <button type="button" class="btn-icon-search" id="btnSearchHistory" title="搜索历史群聊与消息 (Ctrl+K)" aria-label="搜索历史群聊与消息">
+            <svg width="13.5" height="13.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7.25" cy="7.25" r="4.5" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10.75 10.75L13.75 13.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="session-list" id="sessionList" role="list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-section-header">
+          <span class="sidebar-section-label">本地 Agent</span>
+          <div class="sidebar-mini-actions">
+            <button type="button" class="btn-link" id="btnImportAgent" title="自定义导入本地 CLI Agent">导入</button>
+            <button type="button" class="btn-link" id="btnRescan" title="刷新路径、版本与周额度，不消耗模型额度">扫描</button>
+            <button type="button" class="btn-link" id="btnOpenRoles">高级设置</button>
+          </div>
+        </div>
+        <div class="agent-roster" id="agentRoster"></div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Panel -->
+    <main class="main" id="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn-secondary sidebar-toggle" id="btnToggleSidebar" aria-controls="sidebar" aria-expanded="false" aria-label="展开或收起侧栏">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.4" />
+              <path d="M6 3v10" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+            <span>群聊</span>
+          </button>
+          <input
+            type="text"
+            id="roomTitleInput"
+            class="room-title-input"
+            value="新群聊议题"
+            aria-label="群聊主题"
+            autocomplete="off"
+            title="点击可重命名群聊主题"
+          />
+          <button type="button" class="badge-summary hidden" id="badgeHasSummary">已总结</button>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="toolbar-segment" role="group" aria-label="讨论模式与轮数">
+            <label class="mode-picker" title="独立盲答、交叉互评与总结">
+              <span class="sr-only">讨论模式</span>
+              <select id="modeSelect">
+                <option value="debate" selected>盲答 → 互评 → 总结</option>
+                <option value="round_robin">自由发言</option>
+              </select>
+            </label>
+            <span class="toolbar-sep" aria-hidden="true"></span>
+            <label class="rounds-picker" title="交叉互评轮数或自由发言轮数">
+              <span id="roundsLabel">互评</span>
+              <select id="roundsSelect">
+                <option value="1" selected>1 轮</option>
+                <option value="2">2 轮</option>
+                <option value="3">3 轮</option>
+                <option value="custom">自定义…</option>
+              </select>
+            </label>
+          </div>
+
+          <button type="button" class="btn-secondary btn-icon-text" id="btnSynthesize" title="生成或查看总结">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 4.25h9M3.5 8h6.5M3.5 11.75h4.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+              <path d="M10.75 11.25l1.25 1.25 2.25-2.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>总结查漏</span>
+          </button>
+
+          <button type="button" class="btn-secondary btn-icon-text" id="btnExport" title="复制或下载 Markdown 纪要">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.75v7M5.5 5.25L8 2.75l2.5 2.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M3.25 9.75v2a1.5 1.5 0 001.5 1.5h6.5a1.5 1.5 0 001.5-1.5v-2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+            </svg>
+            <span>导出</span>
+          </button>
+
+          <div class="theme-switcher-wrap" id="themeSwitcherWrap">
+            <button type="button" class="btn-secondary btn-theme-trigger" id="btnThemeToggle" title="外观主题（跟随系统 / 浅色 / 深色）" aria-label="切换外观主题" aria-haspopup="true" aria-expanded="false">
+              <svg class="theme-glyph glyph-system" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <rect x="2.25" y="3.25" width="13.5" height="9.25" rx="1.75" stroke="currentColor" stroke-width="1.45" />
+                <path d="M6.25 15h5.5M9 12.5V15" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+              </svg>
+              <svg class="theme-glyph glyph-light" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="3.2" stroke="currentColor" stroke-width="1.5" />
+                <path d="M9 1.75v1.9M9 14.35v1.9M1.75 9h1.9M14.35 9h1.9M3.85 3.85l1.35 1.35M12.8 12.8l1.35 1.35M14.15 3.85l-1.35 1.35M5.2 12.8l-1.35 1.35" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+              <svg class="theme-glyph glyph-dark" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M14.35 11.45A5.85 5.85 0 016.55 3.65a5.85 5.85 0 107.8 7.8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="theme-popover hidden" id="themePopover" role="menu" aria-label="选择外观模式">
+              <div class="theme-pill-group">
+                <button type="button" class="theme-pill-btn" data-theme-option="system" role="menuitemradio" aria-checked="false" title="跟随系统" aria-label="跟随系统">
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                    <rect x="2.25" y="3.25" width="13.5" height="9.25" rx="1.75" stroke="currentColor" stroke-width="1.45" />
+                    <path d="M6.25 15h5.5M9 12.5V15" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+                  </svg>
+                </button>
+                <button type="button" class="theme-pill-btn" data-theme-option="light" role="menuitemradio" aria-checked="false" title="浅色模式" aria-label="浅色模式">
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                    <circle cx="9" cy="9" r="3.2" stroke="currentColor" stroke-width="1.5" />
+                    <path d="M9 1.75v1.9M9 14.35v1.9M1.75 9h1.9M14.35 9h1.9M3.85 3.85l1.35 1.35M12.8 12.8l1.35 1.35M14.15 3.85l-1.35 1.35M5.2 12.8l-1.35 1.35" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </button>
+                <button type="button" class="theme-pill-btn" data-theme-option="dark" role="menuitemradio" aria-checked="false" title="深色模式" aria-label="深色模式">
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                    <path d="M14.35 11.45A5.85 5.85 0 016.55 3.65a5.85 5.85 0 107.8 7.8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Messages Stream -->
+      <section class="chat-stream" id="chatStream" aria-label="讨论记录">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <circle cx="9.2" cy="12" r="5.6" stroke="currentColor" stroke-width="1.5" />
+              <circle cx="14.8" cy="12" r="5.6" stroke="currentColor" stroke-width="1.5" opacity="0.55" />
+            </svg>
+          </div>
+          <h1>多 Agent 圆桌讨论</h1>
+          <p class="empty-subtitle">各成员先独立盲答，再交叉质疑修订，最后由 Claude 归纳结论与查缺补漏。</p>
+          <div class="starter-chips" id="starterChips"></div>
+        </div>
+
+        <div class="messages-container" id="messagesContainer"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <div class="composer-inner">
+          <div class="live-status hidden" id="liveStatus">
+            <div class="live-dot" id="liveDot" aria-hidden="true"></div>
+            <div class="live-text" id="liveText" role="status" aria-live="polite"></div>
+            <span class="live-elapsed" id="liveElapsed"></span>
+            <button type="button" class="btn-stop hidden" id="btnStop">停止</button>
+          </div>
+          <div class="connection-note hidden" id="connectionStatus" role="status" aria-live="polite">连接中断，正在重连…</div>
+
+          <div class="composer-toolbar">
+            <div class="mention-chips" id="mentionChips"></div>
+            <button type="button" class="btn-ghost" id="btnContinue" title="有两份有效发言时继续互评，否则重新发起讨论">
+              继续互评
+            </button>
+          </div>
+
+          <div class="reply-banner hidden" id="replyBanner">
+            <button type="button" class="reply-jump" id="replyJump" title="查看引用的发言"></button>
+            <button type="button" class="btn-link" id="btnClearReply">取消引用</button>
+          </div>
+
+          <div class="attachment-bar hidden" id="attachmentBar" aria-label="已选附件"></div>
+
+          <div class="composer-box" id="composerBox">
+            <input
+              type="file"
+              id="fileInput"
+              class="hidden"
+              multiple
+              accept="image/*,.pdf,.docx,.xlsx,.pptx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.tsx,.jsx,.py,.java,.c,.cpp,.h,.go,.rs,.sql,.sh,.bat,.ps1,.ini,.toml,.log"
+            />
+            <textarea
+              id="messageInput"
+              rows="3"
+              aria-label="讨论消息"
+              autocomplete="off"
+              placeholder="输入议题或补充约束… Enter 发送，Shift+Enter 换行"
+            ></textarea>
+            <div class="composer-box-footer">
+              <div class="composer-box-actions">
+                <button
+                  type="button"
+                  class="btn-attach"
+                  id="btnAttach"
+                  title="添加附件（支持图片、PDF、Word、Excel、PPT、文本与代码；也可粘贴截图或拖拽文件）"
+                  aria-label="添加附件"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M12.75 7.65l-5.1 5.1a3.1 3.1 0 01-4.38-4.38l5.65-5.65a2.1 2.1 0 112.97 2.97L6.5 11.08a1.1 1.1 0 11-1.56-1.56l4.75-4.75" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <button type="button" class="btn-send" id="btnSend" disabled>
+                  <span id="btnSendLabel">发送</span>
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 12.5v-9M4.25 7.25L8 3.5l3.75 3.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-meta">
+            <div class="send-plan" id="sendPlan" aria-live="polite"></div>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal: Agent Settings -->
+  <div class="modal-backdrop hidden" id="rolesModal" role="dialog" aria-modal="true" aria-labelledby="rolesModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="rolesModalTitle">Agent 角色与提示词</h3>
+        <button type="button" class="modal-close" data-close="rolesModal" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="role-editors" id="roleEditors"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="btnResetRoles">恢复默认设置</button>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-secondary" data-close="rolesModal">取消</button>
+          <button type="button" class="btn-primary" id="btnSaveRoles">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Synthesis & Export -->
+  <div class="modal-backdrop hidden" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h3 id="exportModalTitle">总结与导出</h3>
+        <button type="button" class="modal-close" data-close="exportModal" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="synth-bar">
+          <div class="synth-bar-left">
+            <label>
+              <span>总结 Agent</span>
+              <select id="synthesizerSelect"></select>
+            </label>
+            <button type="button" class="btn-primary btn-sm" id="btnRunSynthesize">生成总结</button>
+          </div>
+          <span class="synth-meta" id="synthMeta"></span>
+        </div>
+
+        <div class="export-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="summary" role="tab" aria-selected="true">整合方案预览</button>
+          <button type="button" class="tab-btn" data-tab="markdown" role="tab" aria-selected="false">完整 Markdown</button>
+        </div>
+
+        <div class="tab-panel" id="panelSummary">
+          <div class="summary-preview markdown-body" id="summaryPreview">
+            <div class="muted-placeholder">有了有效发言后，可以生成讨论总结。</div>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="panelMarkdown">
+          <textarea class="markdown-raw" id="markdownRaw" readonly aria-label="导出 Markdown 原文"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="export-hint">下载时会在 exports/ 留一份备份</span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-secondary" id="btnCopySummary">复制整合结论</button>
+          <button type="button" class="btn-secondary" id="btnCopyAll">复制完整 Markdown</button>
+          <button type="button" class="btn-primary btn-icon-text" id="btnDownloadMd">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.75v7M5.5 7.25L8 9.75l2.5-2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M3.25 11.25v1a1.25 1.25 0 001.25 1.25h7a1.25 1.25 0 001.25-1.25v-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <span>下载 .md</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Import Custom Agent -->
+  <div class="modal-backdrop hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="importModalTitle">导入自定义 Agent</h3>
+        <button type="button" class="modal-close" data-close="importModal" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="import-form">
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>Agent 名称</span>
+              <input type="text" id="impName" autocomplete="off" placeholder="例如：Claude Code / Gemini CLI" />
+            </label>
+            <label class="form-field">
+              <span>适配器类型</span>
+              <select id="impCli">
+                <option value="claude">Claude Code CLI (claude)</option>
+                <option value="codex">Codex CLI (codex)</option>
+                <option value="gemini">Gemini CLI (gemini)</option>
+                <option value="agy">Antigravity CLI (agy)</option>
+                <option value="codebuddy">CodeBuddy CLI (codebuddy)</option>
+                <option value="qwen">Qwen Code CLI (qwen)</option>
+                <option value="opencode">OpenCode CLI (opencode)</option>
+                <option value="aider">Aider CLI (aider)</option>
+                <option value="copilot">GitHub Copilot CLI (copilot)</option>
+                <option value="kiro">Kiro / Amazon Q CLI (kiro-cli)</option>
+                <option value="ollama">Ollama 本地模型 (ollama)</option>
+                <option value="custom">自定义本地命令行 (custom)</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>厂商 / 来源标签</span>
+              <input type="text" id="impVendor" autocomplete="off" placeholder="例如：Anthropic / Google / 本地" />
+            </label>
+            <div class="form-row-mini">
+              <label class="form-field">
+                <span>图标缩写</span>
+                <input type="text" id="impAvatar" maxlength="2" autocomplete="off" placeholder="CC" />
+              </label>
+              <label class="form-field form-field-color">
+                <span>色标</span>
+                <input type="color" id="impColor" value="#424245" />
+              </label>
+            </div>
+          </div>
+          <label class="form-field">
+            <span>可执行文件路径（留空则自动按 PATH 查找；自定义 CLI 必填）</span>
+            <div class="path-input-row">
+              <input type="text" id="impExecutable" autocomplete="off" placeholder="例如：C:\Users\...\claude.exe 或命令名" />
+              <button type="button" class="btn-secondary hidden" id="btnBrowseExe">浏览…</button>
+            </div>
+          </label>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>默认模型（可选）</span>
+              <input type="text" id="impModel" autocomplete="off" placeholder="留空则跟随 CLI 默认" />
+            </label>
+            <label class="form-field">
+              <span>附加命令参数（可选）</span>
+              <input type="text" id="impExtraArgs" autocomplete="off" placeholder="自定义 CLI 支持 {prompt} / {model}" />
+            </label>
+          </div>
+          <p class="import-tip">导入后会全局保存到本地配置，立即出现在所有群聊的成员列表与 @ 点名中。</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="export-hint">可在「高级设置」中测试连接或移除</span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-secondary" data-close="importModal">取消</button>
+          <button type="button" class="btn-primary" id="btnConfirmImport">确认导入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Agent Appearance -->
+  <div class="modal-backdrop hidden" id="editAgentModal" role="dialog" aria-modal="true" aria-labelledby="editAgentModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="editAgentModalTitle">编辑 Agent 名称与样式</h3>
+        <button type="button" class="modal-close" data-close="editAgentModal" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="edit-agent-preview">
+          <div class="roster-avatar edit-preview-avatar" id="editPreviewAvatar">A</div>
+          <div class="edit-preview-meta">
+            <div class="edit-preview-name" id="editPreviewName">Agent</div>
+            <div class="edit-preview-vendor" id="editPreviewVendor">Vendor</div>
+          </div>
+        </div>
+        <div class="import-form">
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>显示名称</span>
+              <input type="text" id="editAgentName" autocomplete="off" placeholder="Agent 名称" />
+            </label>
+            <label class="form-field">
+              <span>厂商 / 副标题</span>
+              <input type="text" id="editAgentVendor" autocomplete="off" placeholder="例如：OpenAI / Google" />
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>图标文字（1–2 字）</span>
+              <input type="text" id="editAgentAvatar" maxlength="2" autocomplete="off" placeholder="X" />
+            </label>
+            <label class="form-field form-field-color">
+              <span>图标颜色</span>
+              <input type="color" id="editAgentColor" value="#1F6E52" />
+            </label>
+          </div>
+          <div class="color-swatches" id="editColorSwatches" aria-label="推荐预设配色">
+            <button type="button" class="color-swatch" data-color="#1F6E52" style="background:#1F6E52" aria-label="松林绿"></button>
+            <button type="button" class="color-swatch" data-color="#2457A6" style="background:#2457A6" aria-label="钴蓝"></button>
+            <button type="button" class="color-swatch" data-color="#B35C1E" style="background:#B35C1E" aria-label="赭石橙"></button>
+            <button type="button" class="color-swatch" data-color="#424245" style="background:#424245" aria-label="深空灰"></button>
+            <button type="button" class="color-swatch" data-color="#0071E3" style="background:#0071E3" aria-label="系统蓝"></button>
+            <button type="button" class="color-swatch" data-color="#6B4E3D" style="background:#6B4E3D" aria-label="暖棕"></button>
+            <button type="button" class="color-swatch" data-color="#0E7490" style="background:#0E7490" aria-label="青蓝"></button>
+            <button type="button" class="color-swatch" data-color="#9F1239" style="background:#9F1239" aria-label="绯红"></button>
+          </div>
+          <div class="import-form hidden" id="editCustomOnlyFields">
+            <label class="form-field">
+              <span>可执行文件路径</span>
+              <input type="text" id="editAgentExe" autocomplete="off" placeholder="留空自动按 PATH 查找" />
+            </label>
+            <label class="form-field">
+              <span>附加命令参数</span>
+              <input type="text" id="editAgentArgs" autocomplete="off" placeholder="可选" />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="export-hint">修改将同步到所有群聊</span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-secondary" data-close="editAgentModal">取消</button>
+          <button type="button" class="btn-primary" id="btnSaveAgentStyle">保存外观</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Search Palette Modal -->
+  <div class="modal-backdrop search-modal-backdrop hidden" id="searchModal">
+    <div class="search-palette" role="dialog" aria-modal="true" aria-label="搜索历史群聊与消息">
+      <div class="search-bar-row">
+        <span class="search-scope-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7.25" cy="7.25" r="4.5" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10.75 10.75L13.75 13.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span>会话</span>
+        </span>
+        <input
+          type="text"
+          id="searchInput"
+          class="search-input"
+          placeholder="搜索历史群聊标题、提问、模型回答或代码关键词…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" class="search-clear-btn hidden" id="btnClearSearch" title="清空关键词" aria-label="清空关键词">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+        <kbd class="search-esc-kbd">Esc</kbd>
+      </div>
+
+      <div class="search-results-body" id="searchResultsBody">
+        <div class="search-section" id="searchSessionsSection">
+          <div class="search-sessions-list" id="searchSessionsList"></div>
+        </div>
+
+        <div class="search-section hidden" id="searchMatchesSection">
+          <div class="search-matches-header">
+            <div class="search-matches-title">
+              <span>对话内容匹配</span>
+              <span class="search-count-badge" id="searchMatchesCount">0</span>
+            </div>
+            <div class="search-filter-group" id="searchFilterGroup" role="tablist" aria-label="匹配类型筛选">
+              <button type="button" class="search-filter-btn active" data-search-scope="all" role="tab" aria-selected="true">全部</button>
+              <button type="button" class="search-filter-btn" data-search-scope="text" role="tab" aria-selected="false">正文</button>
+              <button type="button" class="search-filter-btn" data-search-scope="code" role="tab" aria-selected="false">代码与命令</button>
+            </div>
+          </div>
+          <div class="search-matches-list" id="searchMatchesList"></div>
+        </div>
+
+        <div class="search-empty hidden" id="searchEmptyState">未找到匹配的历史记录</div>
+      </div>
+
+      <div class="search-palette-footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 切换结果</span>
+        <span><kbd>Enter</kbd> 跳转并定位关键词</span>
+        <span><kbd>Ctrl+K</kbd> 随时唤起</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Rounds Modal -->
+  <div class="modal-backdrop hidden" id="customRoundsModal">
+    <div class="modal modal-xs" role="dialog" aria-modal="true" aria-labelledby="customRoundsTitle">
+      <div class="modal-header">
+        <h3 id="customRoundsTitle">自定义聊天轮次</h3>
+        <button type="button" class="btn-icon-close" id="btnCloseCustomRounds" aria-label="关闭">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="import-form">
+          <label class="form-field">
+            <span>轮次数量（1–20 轮）</span>
+            <input type="number" id="customRoundsInput" min="1" max="20" step="1" value="4" inputmode="numeric" />
+          </label>
+          <div class="round-preset-row" id="roundPresets">
+            <button type="button" class="round-preset-btn" data-round="4">4 轮</button>
+            <button type="button" class="round-preset-btn" data-round="5">5 轮</button>
+            <button type="button" class="round-preset-btn" data-round="8">8 轮</button>
+            <button type="button" class="round-preset-btn" data-round="10">10 轮</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="export-hint">轮次越多调用次数相应增加</span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-secondary" id="btnCancelCustomRounds">取消</button>
+          <button type="button" class="btn-primary" id="btnApplyCustomRounds">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-Click Context Menu for History Sessions -->
+  <div class="context-menu context-menu-session hidden" id="sessionContextMenu" role="menu">
+    <button type="button" class="context-menu-item" data-sctx="rename" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M11.2 2.8a1.5 1.5 0 012.12 2.12L6.2 12.04l-2.95.83.83-2.95 7.12-7.12z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+      </svg>
+      <span>重命名</span>
+    </button>
+    <button type="button" class="context-menu-item" data-sctx="pin" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M5.5 2.75h5l-.6 3.7 1.85 1.8v1.25H4.25V8.25L6.1 6.45l-.6-3.7zM8 9.5v4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span id="sctxPinLabel">置顶</span>
+      <span class="ctx-kbd">Alt+Shift+P</span>
+    </button>
+    <button type="button" class="context-menu-item" data-sctx="unread" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3 4.25A1.5 1.5 0 014.5 2.75h4.25M13 7.25v2.5a1.5 1.5 0 01-1.5 1.5H6.25L3.5 13.5v-2.25A1.5 1.5 0 013 10.1V4.25" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="12.25" cy="3.75" r="1.75" fill="currentColor" />
+      </svg>
+      <span id="sctxUnreadLabel">标为未读</span>
+    </button>
+    <div class="context-menu-sep" role="separator"></div>
+    <button type="button" class="context-menu-item" data-sctx="copy" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="5.25" y="5.25" width="7.75" height="8" rx="1.5" stroke="currentColor" stroke-width="1.35" />
+        <path d="M3.25 10.5V4a1.5 1.5 0 011.5-1.5h6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+      </svg>
+      <span>复制纪要</span>
+    </button>
+    <button type="button" class="context-menu-item" data-sctx="fork" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="5" cy="3.5" r="1.5" stroke="currentColor" stroke-width="1.35" />
+        <circle cx="11" cy="3.5" r="1.5" stroke="currentColor" stroke-width="1.35" />
+        <circle cx="8" cy="12.5" r="1.5" stroke="currentColor" stroke-width="1.35" />
+        <path d="M5 5v1.5a2 2 0 002 2h2a2 2 0 002-2V5M8 8.5V11" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+      </svg>
+      <span>分支会话</span>
+    </button>
+    <div class="context-menu-sep" role="separator"></div>
+    <button type="button" class="context-menu-item" data-sctx="stop" id="sctxStopBtn" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.35" />
+        <rect x="6" y="6" width="4" height="4" rx="0.7" fill="currentColor" />
+      </svg>
+      <span>停止</span>
+    </button>
+    <button type="button" class="context-menu-item danger" data-sctx="delete" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.25 4.5h9.5M6 4.5V3.25a1 1 0 011-1h2a1 1 0 011 1V4.5m-5.25 0l.5 8.25a1 1 0 001 .95h3.5a1 1 0 001-.95l.5-8.25" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span>删除</span>
+    </button>
+  </div>
+
+  <!-- Right-Click Context Menu for Agent Cards -->
+  <div class="context-menu hidden" id="agentContextMenu" role="menu">
+    <button type="button" class="context-menu-item" data-ctx="edit" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M11.2 2.8a1.5 1.5 0 012.12 2.12L6.2 12.04l-2.95.83.83-2.95 7.12-7.12z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+      </svg>
+      <span>编辑名称与样式</span>
+    </button>
+    <button type="button" class="context-menu-item" data-ctx="test" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M2.5 8.5h2.5l1.6-3.75 2.8 6.5 1.6-2.75h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span>测试连接</span>
+    </button>
+    <div class="context-menu-sep" role="separator"></div>
+    <button type="button" class="context-menu-item danger" data-ctx="delete" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.25 4.5h9.5M6 4.5V3.25a1 1 0 011-1h2a1 1 0 011 1V4.5m-5.25 0l.5 8.25a1 1 0 001 .95h3.5a1 1 0 001-.95l.5-8.25" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span>删除该 Agent</span>
+    </button>
+  </div>
+
+  <!-- Floating Quota Popover (fixed to escape sidebar overflow) -->
+  <div class="quota-popover hidden" id="quotaPopover" role="tooltip"></div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Frameless Desktop Edge Resize Handles -->
+  <div class="win-resize-handles" id="winResizeHandles" aria-hidden="true">
+    <div class="win-resize-edge edge-n" data-edge="n"></div>
+    <div class="win-resize-edge edge-s" data-edge="s"></div>
+    <div class="win-resize-edge edge-w" data-edge="w"></div>
+    <div class="win-resize-edge edge-e" data-edge="e"></div>
+    <div class="win-resize-edge edge-nw" data-edge="nw"></div>
+    <div class="win-resize-edge edge-ne" data-edge="ne"></div>
+    <div class="win-resize-edge edge-sw" data-edge="sw"></div>
+    <div class="win-resize-edge edge-se" data-edge="se"></div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Local runtime user data & exports
+data/
+exports/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+/.alipay-sandbox.json
+/.alipay-sandbox.*
+.env
+.env.*
+/.env.production
+/.env.production.*
+*.pem
+*.key
