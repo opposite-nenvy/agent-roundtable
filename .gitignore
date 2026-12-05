@@ -12,6 +12,7 @@ build/
 # Local runtime user data & exports
 data/
 exports/
+/outputs/
 
 # OS & editor files
 .DS_Store

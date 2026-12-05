@@ -9,11 +9,61 @@
 
 ---
 
+## Why I Built This · A Real Walkthrough
+
+Whenever I hit a wall on a tricky decision, I used to bounce between Claude, Codex, and Gemini windows—copy-pasting the same prompt and manually comparing who actually made sense. Worse, asking a single AI usually gets you polite agreement that builds on your assumptions instead of pushing back on weak spots.
+
+**Agent Roundtable** puts the AI CLIs already installed on your computer at one shared table. Here is a real test run on an everyday problem: **shared-fridge groceries keep getting forgotten and wasted; with a ¥50 budget, no app, and 48 hours to validate, how do you cut waste?**
+
+1. **Round 1 · Blind Answers**: Codex and Claude receive the exact same prompt simultaneously without seeing each other's drafts. Both independently suggest an "Eat-First Zone" on the most visible shelf—but disagree sharply on budget, rules, and failure modes.
+2. **Round 2 · Cross-Critique**: Once the drafts are swapped, Codex immediately catches an attribution flaw in Claude's design: if *only* items in the Eat-First Zone get date labels, you won't know after two days whether higher consumption came from shelf placement or from labeling—and switching access to "anyone can eat it" confounds the experiment even further.
+3. **Round 3 · Actionable Synthesis**: The synthesizer distills both rounds into a two-day controlled test under ¥25: reuse an existing tray plus masking tape, label **both** groups with name + date, coin-flip one item into the Eat-First Zone while leaving its paired item in place, then check after 48 hours whether consumption rises by at least 25 percentage points and whether roommates keep using it without reminders.
+
+> **How it actually works under the hood**: The models aren't magically chatting with each other over a network. A **local roundtable host** runs on your machine—assembling stage-specific context notes, invoking your already-signed-in local CLIs inside an empty sandbox folder, and streaming every word live to the desktop window. Mid-session, you can jump in with extra constraints, switch to round-robin discussion, `@mention` a specific agent, attach images or PDFs, and export the entire thread as Markdown.  
+> No extra API keys required—it reuses your existing local CLI accounts and quotas (cloud models bill against your existing CLI account; all chat logs stay strictly on your own machine).
+
+### Visual Walkthrough
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/01-cover.png" alt="01 Cover: Bring your local AIs to one table" /><br />
+      <sub>01 · Bring your local AIs to one table</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/02-how-it-works.png" alt="02 How it works: Local host passing notes" /><br />
+      <sub>02 · Under the hood: Local host passing notes</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/03-blind-answer.png" alt="03 Stage 1: Blind Answers" /><br />
+      <sub>03 · Stage 1: Parallel blind answers</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/04-cross-critique.png" alt="04 Stage 2: Cross-Critique" /><br />
+      <sub>04 · Stage 2: Cross-critique catches real flaws</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/05-synthesis.png" alt="05 Stage 3: Synthesis" /><br />
+      <sub>05 · Stage 3: Distilled into a 48h test plan</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./assets/showcase/06-get-started.png" alt="06 Auto-discover local CLIs" /><br />
+      <sub>06 · Auto-discovers 12+ local CLIs</sub>
+    </td>
+  </tr>
+</table>
+
+> Great for stress-testing ideas, architecture trade-offs, and early product hypotheses. Ships with 12+ local CLI adapters out of the box—if your daily driver isn't listed yet, feel free to open an issue. Also available on **SkillHub** under `agent-roundtable`.
+
+---
+
 ## Core Design
 
 1. **Reuse Your Existing Local CLIs**: No extra API keys, no third-party relay servers, and no credential sharing. Whatever AI CLIs you already have logged in locally are **auto-discovered and seated automatically** on launch.
 2. **True Blind Answers & Cross-Critique**: In Stage 1, every agent answers independently without seeing peers' responses to eliminate anchoring bias. In Stage 2, agents read and critique each other's proposals by name and refine their own. Finally, the synthesizer merges consensus, surfaces real disagreements, and fills blind spots.
-3. **Minimal, Clean Architecture**: The entire backend consists of 5 single-responsibility Python modules. HTTP/SSE and Office document parsing rely purely on the Python standard library; external dependencies are just `pywebview` and `pypdf`.
+3. **Minimal, Clean Architecture**: The entire backend consists of 6 single-responsibility Python modules (including an optional Alipay HTTP 402 pay-per-use module). HTTP/SSE and Office document parsing rely purely on the Python standard library with zero frontend build step.
 4. **Both a Desktop App and a Standard Agent Skill**: Ships with a progressive-disclosure [`SKILL.md`](./SKILL.md) compatible with `hermes-agent`, Antigravity, Claude Code, and Codex, so your AI assistant can install, verify, and launch it for you in one step.
 
 ---
@@ -66,7 +116,7 @@ Installed CLIs join the roundtable automatically on launch; any others can be ad
 ### One-Click Install & Desktop Shortcut
 
 ```bash
-git clone <your-repo-url> agent-roundtable
+git clone https://github.com/opposite-nenvy/agent-roundtable.git
 cd agent-roundtable
 python scripts/install_desktop.py
 ```
@@ -101,18 +151,19 @@ agent-roundtable/
 ├── SKILL.md                   # Standard Agent Skill entry (progressive disclosure)
 ├── README.md                  # English documentation
 ├── README_ZH.md               # Simplified Chinese documentation
-├── pyproject.toml             # Minimal dependencies (pywebview + pypdf)
+├── pyproject.toml             # Dependencies (pywebview, pypdf, optional Alipay SDK)
 ├── desktop.py                 # Native frameless desktop shell
-├── roundtable/                # 5 focused backend modules
+├── roundtable/                # 6 focused backend modules
 │   ├── adapters.py            # Declarative 12+ CLI registry, streaming & quota telemetry
 │   ├── attachments.py         # Image, PDF, Office (DOCX/XLSX/PPTX) & code extraction
 │   ├── prompts.py             # Blind / critique / free / synthesis / gist naming / export
 │   ├── engine.py              # Session store, scheduler, SSE bus & full-text search
-│   └── server.py              # Thin HTTP/SSE router & exclusive-port embedded server
+│   ├── server.py              # Thin HTTP/SSE router & exclusive-port embedded server
+│   └── a2m_pay.py             # Optional Alipay HTTP 402 Machine Pay & SQLite order idempotency
 ├── static/                    # Finalized Apple-inspired minimalist UI (zero build step)
 ├── scripts/install_desktop.py # One-click venv setup & Windows desktop shortcut installer
 ├── references/                # Progressive reference docs (adapters & troubleshooting)
-└── assets/                    # App icon & sponsor QR codes
+└── assets/                    # App icon, visual walkthrough cards & sponsor QR codes
 ```
 
 ---
